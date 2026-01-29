@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1, viewport-fit=cover" />
+  <title>PyQuest RPG</title>
+  <style>
+    :root{
+      --bg:#0b0f14; --panel:#121926; --panel2:#0f1624; --line:#22304a;
+      --txt:#e8eef5; --muted:#a9b4c2; --ok:#8ae88a; --bad:#ff8a8a;
+      --btn:#2b6cb0;
+    }
+    *{ box-sizing:border-box; }
+    body{ margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+    header{
+      position:sticky; top:0; z-index:10;
+      padding:12px 14px; background:var(--panel);
+      border-bottom:1px solid var(--line);
+    }
+    .title{ font-weight:900; }
+    .muted{ color:var(--muted); font-size:13px; }
+    .wrap{ padding:12px 14px 92px; max-width:760px; margin:0 auto; }
+
+    .tabs{ display:flex; gap:8px; margin-top:10px; }
+    .tabbtn{
+      flex:1; padding:10px 12px; border-radius:12px;
+      border:1px solid var(--line); background:var(--panel2);
+      color:var(--txt); font-weight:750; font-size:14px;
+    }
+    .tabbtn.active{ background:var(--btn); border-color:transparent; }
+    .panel{ background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:12px; }
+
+    .battle{
+      display:grid; grid-template-columns: 1fr 1fr; gap:10px;
+      margin-bottom:12px;
+    }
+    .spriteBox{
+      background:#0b0f14; border:1px solid var(--line);
+      border-radius:14px; padding:10px;
+      min-height:110px;
+      display:flex; flex-direction:column; justify-content:center; align-items:center;
+    }
+    .sprite{
+      width:70px; height:70px; border-radius:10px;
+      border:2px solid var(--line);
+      background: linear-gradient(135deg, #1b2a4a, #0b0f14);
+    }
+    .name{ margin-top:8px; font-weight:800; font-size:14px; }
+    .hpbar{
+      width:100%; height:8px; border-radius:999px;
+      border:1px solid var(--line); background:#0b0f14; overflow:hidden;
+      margin-top:8px;
+    }
+    .hpfill{ height:100%; width:100%; background:#2b6cb0; }
+
+    .log{
+      height:260px; overflow:auto;
+      background:#0b0f14; border:1px solid var(--line);
+      border-radius:14px; padding:10px;
+      font-size:14px;
+    }
+    .ok{ color:var(--ok); }
+    .bad{ color:var(--bad); }
+
+    textarea{
+      width:100%;
+      min-height:220px;
+      resize:none;
+      background:#0b0f14; color:var(--txt);
+      border:1px solid var(--line);
+      border-radius:14px;
+      padding:12px;
+      font-family: monospace;
+      font-size:14px;
+    }
+
+    .actions{
+      position:fixed; left:0; right:0; bottom:0;
+      padding:10px 12px;
+      background:#121926;
+      border-top:1px solid var(--line);
+    }
+    .row{ display:flex; gap:10px; }
+    button{
+      flex:1; padding:12px; border-radius:12px; border:0;
+      background:var(--btn); color:white; font-weight:800;
+    }
+  </style>
+</head>
+<body>
+<header>
+  <div class="title">PyQuest RPG</div>
+  <div class="muted" id="status">Loading Python…</div>
+</header>
+
+<div class="wrap">
+  <div class="panel">
+    <div class="battle">
+      <div class="spriteBox">
+        <div class="sprite"></div>
+        <div class="name">Mage</div>
+        <div class="hpbar"><div class="hpfill" id="playerHp"></div></div>
+      </div>
+      <div class="spriteBox">
+        <div class="sprite"></div>
+        <div class="name" id="enemyName">Enemy</div>
+        <div class="hpbar"><div class="hpfill" id="enemyHp"></div></div>
+      </div>
+    </div>
+    <div class="log" id="log"></div>
+  </div>
+
+  <div class="panel">
+    <div id="prompt"></div>
+    <textarea id="code"></textarea>
+  </div>
+</div>
+
+<div class="actions">
+  <div class="row">
+    <button onclick="run()">Run & Attack</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.25.1/full/pyodide.js"></script>
+<script>
+let pyodide;
+let hp=10, enemyHp=6;
+
+const challenge = {
+  name: "Gate of Doubles",
+  prompt: "Write a function double(n) that returns n*2",
+  starter: "def double(n):\n    return ",
+  tests: [["double(2)",4],["double(5)",10]]
+};
+
+function log(t,c=""){const d=document.createElement("div");d.textContent=t;if(c)d.className=c;logEl.appendChild(d);logEl.scrollTop=logEl.scrollHeight;}
+const logEl=document.getElementById("log");
+document.getElementById("prompt").textContent=challenge.prompt;
+document.getElementById("code").value=challenge.starter;
+
+async function main(){
+  pyodide=await loadPyodide();
+  document.getElementById("status").textContent="Ready";
+  updateBars();
+}
+function updateBars(){
+  playerHp.style.width=(hp/10*100)+"%";
+  enemyHp.style.width=(enemyHp/6*100)+"%";
+  enemyName.textContent=challenge.name;
+}
+async function run(){
+  try{
+    await pyodide.runPythonAsync(code.value);
+    for(const [expr,exp] of challenge.tests){
+      const got=pyodide.runPython(expr);
+      if(got!==exp) throw Error(expr+" failed");
+    }
+    enemyHp=0;
+    log("Victory!","+ok");
+  }catch(e){
+    hp--;
+    log("Failed spell!","bad");
+  }
+  updateBars();
+}
+main();
+</script>
+</body>
+</html>
